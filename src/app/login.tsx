@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Field, Screen } from '@/components/ui';
 import { C } from '@/constants/theme';
-import { DEMO_USER } from '@/game/data';
 import { requestPasswordReset } from '@/services/account';
 import { useGame } from '@/state/context';
 
@@ -47,12 +46,6 @@ export default function LoginScreen() {
     const err = isReg ? await register(user, email, pass) : await login(user, pass);
     setBusy(false);
     if (err) setError(err);
-  };
-
-  const fillDemo = () => {
-    switchMode('login');
-    setUser(DEMO_USER.user);
-    setPass(DEMO_USER.pass);
   };
 
   return (
@@ -142,12 +135,6 @@ export default function LoginScreen() {
             />
           </>
         )}
-
-        <Pressable onPress={fillDemo} style={{ marginTop: 'auto', paddingTop: 16 }}>
-          <Text style={s.demo}>
-            Conta de teste: {DEMO_USER.user} / {DEMO_USER.pass} <Text style={{ color: C.soft }}>· usar</Text>
-          </Text>
-        </Pressable>
       </Screen>
     </KeyboardAvoidingView>
   );
@@ -172,7 +159,6 @@ const s = StyleSheet.create({
   tab: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
   tabText: { color: C.muted, fontSize: 14, fontWeight: '700' },
   error: { color: C.red, fontSize: 14, minHeight: 16 },
-  demo: { color: C.faint, fontSize: 14, textAlign: 'center' },
   link: { color: C.soft, fontSize: 14, fontWeight: '700' },
   resetTitle: { color: C.text, fontSize: 21, fontWeight: '800' },
   resetText: { color: C.muted, fontSize: 14 },
