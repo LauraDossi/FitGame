@@ -1,86 +1,190 @@
 # FitGame
 
-Transforme seu treino em um RPG épico. App em Expo (SDK 58) + Expo Router.
+## Tecnologias utilizadas
 
-## Rodar
+| Tecnologia | Versão | Uso no projeto |
+| --- | --- | --- |
+| [Expo](https://expo.dev) (SDK) | 58 | Plataforma de desenvolvimento e execução do app (Android, iOS e web) |
+| React Native | 0.88 | Interface nativa do aplicativo |
+| React | 19.3 | Biblioteca de componentes |
+| TypeScript | 6.0 | Linguagem do projeto (tipagem estática) |
+| Expo Router | 58 | Navegação baseada em arquivos (`src/app/`) |
+| Firebase Authentication | SDK JS 13 | Cadastro, login e redefinição de senha (e-mail/senha) |
+| Cloud Firestore | SDK JS 13 | Banco de dados NoSQL em tempo real |
+| expo-sensors | 58 | Pedômetro (contagem de passos) |
+| expo-haptics | 58 | Vibração |
+| expo-linear-gradient | 58 | Degradês da interface |
+| react-native-svg | 15.16 | Desenho do avatar do herói, dos itens e da arena |
+| react-native-reanimated | 4.7 | Animações |
+| AsyncStorage | 2.2 | Manter a sessão do usuário no celular |
+| ESLint (`eslint-config-expo`) | 9 | Padronização do código |
+
+## Modelo lógico do banco de dados
+
+O banco é o **Cloud Firestore** (orientado a documentos). As contas ficam no **Firebase Authentication**, e o `uid` gerado por ele é a chave que liga o usuário aos seus documentos.
+
+```mermaid
+erDiagram
+    USERNAMES }o--|| USERS : "aponta para"
+    USERS ||--|| PRIVATE_STATE : "possui"
+    USERS ||--o{ WORKOUTS : "registra"
+    USERS ||--o{ FOLLOWS : "segue (from)"
+    USERS ||--o{ FOLLOWS : "é seguido (to)"
+    USERS ||--o{ CHALLENGES : "desafia (from) / é desafiado (to)"
+    USERS ||--o{ DUELS : "desafia (from) / é desafiado (to)"
+
+    USERNAMES {
+        string id PK "nome de usuário em minúsculas"
+        string uid FK
+        string email
+        string user
+    }
+    USERS {
+        string uid PK "uid do Firebase Auth"
+        string user
+        string userLower
+        string cls
+        number lvl
+        number power
+        map stats
+        map eq
+        map look
+        number wins
+        number updatedAt
+    }
+    PRIVATE_STATE {
+        string id PK "sempre 'state'"
+        string user
+        string email
+        number coins
+        number xp
+        map baseStats
+        array owned
+        map eq
+        map record
+        map steps
+        map claimed
+        array routines
+        array missions
+        map appearance
+        map workout
+        array npcs
+        array invites
+        array challenges
+        array duels
+        number powerBonus
+    }
+    WORKOUTS {
+        string id PK
+        string title
+        number finishedAt
+        number durationMin
+        number volume
+        number xp
+        array exs
+    }
+    FOLLOWS {
+        string id PK "from_to"
+        string from FK
+        string to FK
+        number at
+    }
+    CHALLENGES {
+        string id PK
+        string from FK
+        string to FK
+        string fromName
+        string toName
+        string type
+        number goal
+        string exercise
+        number stake
+        string status
+        number createdAt
+        number startedAt
+        map progress
+        map baseline
+        string winner FK
+        map settled
+    }
+    DUELS {
+        string id PK
+        string from FK
+        string to FK
+        string fromName
+        string toName
+        string map
+        number startAt
+        string status
+        number createdAt
+        number seed
+        map ready
+        map fighters
+        map moves
+        string winner FK
+        number points
+        map settled
+    }
+```
+
+### Coleções
+
+| Caminho | Descrição |
+| --- | --- |
+| `usernames/{usuario}` | Liga o nome de usuário (em minúsculas) ao `uid` e ao e-mail. Permite fazer login digitando só o nome de usuário. |
+| `users/{uid}` | Perfil público do jogador: nome, classe, nível, poder, atributos (`stats`: força, resistência, agilidade), itens equipados (`eq`), aparência (`look`) e vitórias. Qualquer usuário logado pode ler. |
+| `users/{uid}/private/state` | Dados privados do jogo, que só o dono lê: moedas, XP, itens comprados, rotinas, missões, passos por dia (`steps`), missões resgatadas (`claimed`), treino em andamento e desafios/duelos contra bots. |
+| `users/{uid}/workouts/{id}` | Histórico de treinos concluídos. Cada item de `exs` tem o nome do exercício e suas séries (`w` = carga em kg, `r` = repetições). |
+| `follows/{from}_{to}` | Relação "quem segue quem". O id do documento é a junção dos dois `uid`. |
+| `challenges/{id}` | Desafio PvP entre dois jogadores. `type` é `steps`, `bench` ou `streak`. `status` vai de `pending` para `active` e depois `finished` (ou `declined`/`cancelled`). `progress`, `baseline` e `settled` são mapas indexados pelo `uid` de cada participante. |
+| `duels/{id}` | Duelo na arena entre dois jogadores. `map` é `castelo`, `praia`, `floresta` ou `academia`. `status` vai de `pending` para `scheduled`, depois `fighting` e `finished` (ou `declined`/`cancelled`/`expired`). `fighters` guarda os atributos de cada lutador e `moves` guarda os golpes por turno (`moves.r{turno}.{uid}`). A `seed` faz os dois celulares calcularem a mesma luta. |
+
+As regras de acesso de cada coleção estão em [`firestore.rules`](firestore.rules).
+
+## Configuração para executar o projeto
+
+### Pré-requisitos
+
+- [Node.js](https://nodejs.org) (versão LTS) e npm
+- Aplicativo **Expo Go** no celular ([Android](https://play.google.com/store/apps/details?id=host.exp.exponent) / [iOS](https://apps.apple.com/app/expo-go/id982107779)), ou um navegador para a versão web
+- Uma conta no [Firebase](https://console.firebase.google.com)
+
+### 1. Configurar o Firebase
+
+1. No [Console do Firebase](https://console.firebase.google.com), crie um projeto.
+2. Em **Authentication → Método de login**, ative **E-mail/senha**.
+3. Em **Firestore Database**, crie o banco de dados.
+4. Em **Firestore Database → Regras**, cole o conteúdo do arquivo [`firestore.rules`](firestore.rules) e clique em **Publicar**.
+5. Em **Configurações do projeto → Seus apps**, adicione um app **Web** e copie os valores do objeto `firebaseConfig`.
+
+### 2. Configurar as variáveis de ambiente
+
+Na raiz do projeto, copie o arquivo de exemplo:
+
+```bash
+cp .env.example .env.local
+```
+
+Preencha o `.env.local` com os valores copiados do Firebase:
+
+```env
+EXPO_PUBLIC_FIREBASE_API_KEY=...
+EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=...
+EXPO_PUBLIC_FIREBASE_PROJECT_ID=...
+EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=...
+EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
+EXPO_PUBLIC_FIREBASE_APP_ID=...
+```
+
+### 3. Instalar e executar
 
 ```bash
 npm install
-cp .env.example .env.local   # e preencha com a configuração do app Web do Firebase
-npx expo start        # abra no Expo Go (Android/iOS) pelo QR code, ou aperte "w" para web
+npx expo start
 ```
 
-Conta de teste: **GuerreiroFit / 123456** (ou crie uma conta nova).
+- **Celular:** abra o Expo Go e leia o QR code exibido no terminal (o celular e o computador precisam estar na mesma rede Wi-Fi).
+- **Web:** aperte `w` no terminal.
+- **Emulador Android:** aperte `a` no terminal.
 
-## O que funciona
-
-- **Contas**: cadastro e login pelo Firebase Authentication (entra só com o nome de usuário; "Esqueci minha senha" envia o link para o e-mail da conta), sessão mantida ao reabrir o app.
-- **Herói**: nível e XP, atributos que crescem com a carga levantada, os treinos e os passos, e poder calculado com os itens equipados.
-- **Passos reais**: pedômetro do celular (`expo-sensors`). No iOS lê o dia inteiro; no Android conta enquanto o app está aberto. Na web não há pedômetro.
-- **Treinos**: rotinas prontas ou treino livre, cronômetro, séries com carga/reps, histórico com detalhes.
-- **Anti-trapaça**: o treino só pode ser salvo se o tempo for realista para as séries feitas (~3 s por repetição + 30 s de descanso entre séries). Séries com mais de 100 repetições ou mais de 1.000 kg também são recusadas.
-- **Missões diárias**: progresso real (volume, passos, treino do dia) com resgate de XP/moedas.
-- **Loja**: comprar e equipar armas, armaduras, skins e acessórios.
-- **Duelos na arena** (aba Missões): desafie quem você segue (e te segue) escolhendo mapa (Castelo, Praia, Floresta, Academia) e horário. No horário, os dois confirmam que estão prontos e a luta começa: luta por turnos, em pé, escolhendo golpes. Vida, ataque, defesa e agilidade vêm do poder, dos atributos e dos itens equipados. Cada classe tem seu estilo (Arcano, Lâmina, Fúria, Sombra, Sangue) com 4 golpes. O vencedor ganha pontos de poder e o perdedor perde o mesmo valor. A skin equipada define a classe do jogador.
-- **Social**: jogadores reais (Firestore): seguir, ver perfil, poder, atributos e histórico de treinos. **Desafios PvP e duelos** funcionam contra outros jogadores (quando os dois se seguem) e contra os atletas bot: personalizar a meta (passos, carga em qualquer exercício ou dias seguidos), apostar moedas, aceitar convites; o progresso vem dos dados reais de treino e passos.
-
-## Firebase
-
-Contas ficam no **Firebase Authentication** (e-mail/senha) e os dados no **Cloud Firestore**:
-
-As regras de segurança estão em `firestore.rules` (cole em Firestore → Regras). A conta de teste é criada com `npm run seed:demo`.
-
-Nos duelos entre jogadores, cada celular grava só o golpe escolhido no turno; a sorte vem de uma semente salva no duelo, então os dois aparelhos calculam exatamente a mesma luta. Se o oponente sumir por 90 s, dá para reivindicar a vitória.
-
-Os atletas marcados como **Bot** no Social continuam simulados no aparelho, para treinar desafios e duelos.
-
-## Estrutura
-
-```
-src/
-  app/                    telas (Expo Router): cada arquivo é uma rota
-    (tabs)/               Herói, Missões, Loja, Social, Perfil
-    login.tsx             entrar, criar conta, esqueci a senha
-    workout.tsx           treino em andamento
-    routine/[id]          criar/editar rotina
-    mission/[type]        criar/editar missão diária
-    customize.tsx         aparência e itens do herói
-    notifications.tsx     convites recebidos
-    player/[uid]          perfil de outro jogador
-    bot/[id]              perfil de atleta bot
-    challenge/new         novo desafio PvP (jogador ou bot)
-    challenge/bot/[id]    desafiar um bot específico
-    duel/new              marcar duelo
-    duel/[id]             arena (tela deitada)
-  components/
-    ui/                   botões, cartões, campos, grade, aviso (toast)
-    layout/               cabeçalho com moedas e sino
-    avatar/               herói em SVG (parts/: corpo, cabeça, cabelo, armas), arte dos itens, cores
-    arena/                cenários, efeitos, barras de vida, golpes, resultado
-    missions/             desafios, duelos, formulário de desafio
-    social/  profile/  workout/
-  game/                   regras puras, sem React nem Firebase
-    types.ts              tipos do jogo
-    logic.ts              nível, poder, missões, progresso de desafios
-    battle.ts             combate por turnos e replay dos duelos reais
-    bots.ts               como os atletas bot respondem com o tempo
-    data/                 dados fixos: itens, mapas, missões, bots, contas iniciais
-  state/                  estado global
-    GameProvider.tsx      sessão, perfil salvo no Firestore, seguidores
-    context.ts            useGame() e useProfile()
-    actions/              ações por tema: herói, treinos, bots, PvP real
-    usePvpSync.ts         escuta desafios/duelos reais e aplica resultados
-    usePedometer.ts       passos do dia
-    useBotRivals.ts       avança desafios e duelos contra bots
-  services/               tudo que fala com o Firebase
-    firebase/             inicialização (app, auth, firestore; .native = celular)
-    account.ts            login, cadastro, redefinir senha
-    players.ts            perfil, treinos, jogadores e seguidores
-    challenges.ts         desafios PvP entre jogadores
-    duels.ts              duelos entre jogadores
-    shared.ts             referências, tradução de erros, perfil público
-  hooks/useNow.ts         relógio que atualiza a tela
-  lib/haptics.ts          vibração
-  constants/theme.ts      cores
-scripts/seed-demo.ts      cria/recria a conta de teste
-```
+Na primeira execução, crie uma conta pela opção **Criar conta** da tela de login.
