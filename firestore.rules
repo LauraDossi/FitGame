@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// Regras de segurança do FitGame.
+// Cole este arquivo em: Console do Firebase → Firestore Database → Regras → Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Nome de usuário → e-mail, para entrar digitando o usuário.
+    // Dá para consultar um nome conhecido, mas não listar todos (protege os e-mails).
+    match /usernames/{name} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && name == request.resource.data.user.lower();
+      allow update, delete: if false;
+    }
+
+    match /users/{uid} {
+      // Perfil público: qualquer jogador logado vê; só o dono altera.
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid) && request.resource.data.user is string;
+      allow delete: if false;
+
+      // Moedas, itens, missões, desafios, duelos, treino em andamento: só o dono.
+      match /private/{doc} {
+        allow read, write: if isOwner(uid);
+      }
+
+      // Histórico de treinos: aparece no perfil para os outros; só o dono registra.
+      match /workouts/{workoutId} {
+        allow read: if signedIn();
+        allow create: if isOwner(uid)
+          && request.resource.data.durationMin >= 1
+          && request.resource.data.volume >= 0;
+        allow update, delete: if false;
+      }
+    }
+
+    function isParticipant(data) {
+      return signedIn() && (data.from == request.auth.uid || data.to == request.auth.uid);
+    }
+    // Ninguém troca quem participa nem as condições depois de criado (vale também para campos ausentes).
+    function keepsTerms(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Desafios entre jogadores reais (passos, carga, dias seguidos), com meta personalizada. Só os dois participantes veem.
+    match /challenges/{id} {
+      allow read: if isParticipant(resource.data);
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.stake >= 10
+        && (!('goal' in request.resource.data) || (request.resource.data.goal is int && request.resource.data.goal > 0))
+        && (!('exercise' in request.resource.data) || (request.resource.data.exercise is string && request.resource.data.exercise.size() <= 40));
+      allow update: if isParticipant(resource.data)
+        && keepsTerms(['from', 'to', 'fromName', 'toName', 'type', 'goal', 'exercise', 'stake', 'createdAt']);
+      allow delete: if false;
+    }
+
+    // Duelos na arena entre jogadores reais. Só os dois participantes veem.
+    match /duels/{id} {
+      allow read: if isParticipant(resource.data);
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isParticipant(resource.data)
+        && keepsTerms(['from', 'to', 'fromName', 'toName', 'map', 'seed', 'createdAt']);
+      allow delete: if false;
+    }
+
+    // Quem segue quem. O id do documento é "{quemSegue}_{quemÉSeguido}".
+    match /follows/{followId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && followId == request.auth.uid + '_' + request.resource.data.to;
+      allow delete: if signedIn() && resource.data.from == request.auth.uid;
+      allow update: if false;
+    }
+  }
+}
