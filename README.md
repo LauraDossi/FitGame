@@ -1,4 +1,4 @@
-# FitGame
+# FitGame!
 
 ## Tecnologias utilizadas
 
